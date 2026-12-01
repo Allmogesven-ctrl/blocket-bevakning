@@ -54,5 +54,8 @@ Upptäcka nya annonser som matchar mina kriterier och få en notis till mobilen 
 
 ## Öppet
 - Fler bevakningar läggs till senare.
-- GitHub-repot är inte skapat än.
-- Oklart om Blocket blockerar anrop från GitHub Actions IP-adresser. Testa vid första körningen där.
+
+## GitHub
+- Repo: https://github.com/Allmogesven-ctrl/blocket-bevakning (publikt), skapat 2026-12-01.
+- Secret `NTFY_TOPIC` är satt. Blocket svarar utan problem från GitHub Actions (testat 2026-12-01).
+- Actions commitar `sedda.json`. Kör `git pull` innan lokala ändringar pushas.
