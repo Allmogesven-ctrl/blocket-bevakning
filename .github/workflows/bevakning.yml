@@ -1,0 +1,37 @@
+name: Blocket-bevakning
+
+on:
+  schedule:
+    - cron: "*/5 * * * *"   # GitHub kan försena schemalagda körningar flera minuter
+  workflow_dispatch:         # gör att du kan köra den manuellt under fliken Actions
+
+permissions:
+  contents: write            # behövs för att committa sedda.json
+
+concurrency:
+  group: blocket-bevakning
+  cancel-in-progress: false
+
+jobs:
+  bevaka:
+    runs-on: ubuntu-24.04    # har Python 3.12 förinstallerat
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Kör bevakningen
+        env:
+          NTFY_TOPIC: ${{ secrets.NTFY_TOPIC }}
+        run: python3 blocket_bevakning.py
+
+      - name: Spara sedda annonser
+        run: |
+          git add sedda.json
+          if git diff --cached --quiet; then
+            echo "Inget att spara."
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "Uppdatera sedda annonser"
+          git push
