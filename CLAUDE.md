@@ -7,7 +7,7 @@ Personligt bruk.
 Upptäcka nya annonser som matchar mina kriterier och få en notis till mobilen inom ungefär 10 minuter.
 
 ## Beslut
-- Kategori: Bildelar och tillbehör (`sub_category=1.90.82`).
+- Första bevakningen: Bildelar och tillbehör (`sub_category=1.90.82`). Fler kategorier kan läggas till.
 - Varje bevakning är en Blocket-sök-URL som jag filtrerar fram på sajten och kopierar.
   Skriptet kan dessutom filtrera själv: min/max-pris, ord som ska uteslutas och ord som krävs.
 - Exempelsökning:
@@ -17,7 +17,7 @@ Upptäcka nya annonser som matchar mina kriterier och få en notis till mobilen 
 - Få och glesa anrop till Blocket: ett anrop per bevakning och körning, ingen paginering i onödan.
 - Fel ska synas. Om Blocket svarar med fel eller svaret inte går att tolka skickas en felnotis,
   så att en trasig bevakning inte ser ut som "inga nya annonser".
-- Python 3.11+ utan externa paket (`tomllib`, `urllib`, `json`).
+- Python 3.11+ utan externa paket (`urllib`, `json`).
 
 ## Hur Blocket är uppbyggt (undersökt 2026-12-01)
 - Blocket kör på samma plattform som FINN.no (Schibsted/Vend, "recommerce").
@@ -46,13 +46,29 @@ Upptäcka nya annonser som matchar mina kriterier och få en notis till mobilen 
 - Alla nya id:n markeras som sedda, även de som skriptets filter sorterar bort.
 - Sedda id:n rensas efter 365 dagar.
 
-## Filer
-- `blocket_bevakning.py`: skriptet. `--torr` för torrkörning, `--test-notis` för att testa ntfy.
-- `bevakningar.toml`: bevakningarna (`namn`, `url`, valfria `min_pris`, `max_pris`, `uteslut`, `kravord`).
-- `sedda.json`: tillstånd (sedda id:n per bevakningsnamn, aktiva fel). Skapas av skriptet och commitas av Actions.
-- `.github/workflows/bevakning.yml`: startas av Apps Script och av reservschemat, och commitar `sedda.json` bara vid ändring.
-- `apps_script/starta_bevakning.gs`: kopia av Apps Script-koden. Den körs i Google, inte härifrån.
+## Kategorier och kalkylark (beslut 2026-12-02)
+- Bevakningarna sköts i ett **Google-kalkylark** med Apps Script knutet till arket (`apps_script/Kod.gs`).
+  Flikar: *Bevakningar* (Aktiv, Kategori, Namn, Sök-URL, Min pris, Max pris, Uteslut, Kravord, Status)
+  och *Kategorier* (namn + ntfy-ämne som skriptet fyller i).
+- Formulär för att lägga till bevakningar: dialog via menyn Blocket och webbapp för mobilen (åtkomst "Endast jag").
+- Apps Script läser arket var 5:e minut och skickar aktiva, giltiga rader som `workflow_dispatch`-input
+  `bevakningar` (JSON). Python validerar och sparar den i `bevakningar.json`, som reservschemat använder.
+  Arket är källan. `bevakningar.json` skrivs över.
+- ntfy-ämne per kategori: `<NTFY_TOPIC>-<slug(kategori)>`, t.ex. `…-bildack`. Slug-regeln finns i både
+  Python (`kategori_slug`) och Apps Script (`slug`) och måste hållas lika.
+- **Fel och systemmeddelanden går till systemämnet `<NTFY_TOPIC>`.** Annonsnotiser och "Bevakning startad"
+  går till kategorins ämne.
+- Användaren behåller sitt prefix `NTFY_TOPIC` (valt 2026-12-02, trots att det är lätt att gissa).
+- Bevakningsnamn är unika över alla kategorier, eftersom `sedda.json` är nycklad på namn.
 
+## Filer
+- `blocket_bevakning.py`: skriptet. `--torr` för torrkörning, `--test-notis [KATEGORI]` för att testa ntfy.
+- `bevakningar.json`: bevakningarna (`namn`, `kategori`, `url`, valfria `min_pris`, `max_pris`, `uteslut`, `kravord`).
+  Skrivs av workflowen utifrån kalkylarket.
+- `sedda.json`: tillstånd (sedda id:n per bevakningsnamn, aktiva fel). Skapas av skriptet och commitas av Actions.
+- `.github/workflows/bevakning.yml`: startas av Apps Script och av reservschemat. Commitar `sedda.json` och
+  `bevakningar.json` bara vid ändring.
+- `apps_script/Kod.gs`: kopia av Apps Script-koden i kalkylarket (inkl. formulärets HTML). Den körs i Google, inte härifrån.
 ## Öppet
 - Fler bevakningar läggs till senare.
 
@@ -61,8 +77,8 @@ Upptäcka nya annonser som matchar mina kriterier och få en notis till mobilen 
 - Secret `NTFY_TOPIC` är satt. Blocket svarar utan problem från GitHub Actions (testat 2026-12-01).
 - Actions commitar `sedda.json`. Kör `git pull` innan lokala ändringar pushas.
 - GitHubs `schedule` var 5:e minut kördes i praktiken bara ungefär varannan timme (2026-12-01).
-  Därför startas workflowen var 5:e minut av **Google Apps Script** (`apps_script/starta_bevakning.gs`,
-  i användarens Google-konto) via `workflow_dispatch`. Cron i workflowen är kvar som reserv en gång i timmen.
+  Därför startas workflowen var 5:e minut av **Google Apps Script** (`apps_script/Kod.gs`,
+  i kalkylarket i användarens Google-konto) via `workflow_dispatch`. Cron i workflowen är kvar som reserv en gång i timmen.
 - Apps Script har skriptegenskaperna `GITHUB_TOKEN` (fine-grained token, bara det här repot, Actions: Read and write)
   och `NTFY_TOPIC`. Felnotis skickas efter 3 misslyckade starter i rad.
 - Utformningen av notiserna ska stämmas av med användaren innan den ändras. Användaren återkommer om den.

@@ -3,10 +3,16 @@
 
 Python 3.11+ utan externa paket.
 
+Bevakningarna kommer från Google-kalkylarket via Apps Script (miljövariabeln BEVAKNINGAR_JSON)
+och sparas i bevakningar.json. Utan BEVAKNINGAR_JSON används senast sparade bevakningar.json.
+
+Notiser går till ntfy-ämnet <NTFY_TOPIC>-<kategori>. Fel och systemmeddelanden går till <NTFY_TOPIC>.
+
 Användning:
-    python blocket_bevakning.py            # vanlig körning (kräver NTFY_TOPIC för notiser)
-    python blocket_bevakning.py --torr     # hämta och visa, skicka inget och spara inget
-    python blocket_bevakning.py --test-notis   # skicka en testnotis och avsluta
+    python blocket_bevakning.py                    # vanlig körning
+    python blocket_bevakning.py --torr             # hämta och visa, skicka och spara inget
+    python blocket_bevakning.py --test-notis       # testnotis till systemämnet
+    python blocket_bevakning.py --test-notis Möbler    # testnotis till kategorin Möbler
 """
 
 from __future__ import annotations
@@ -15,16 +21,16 @@ import argparse
 import datetime as dt
 import json
 import os
+import re
 import sys
 import time
-import tomllib
 import urllib.error
 import urllib.parse
 import urllib.request
 from pathlib import Path
 
 MAPP = Path(__file__).resolve().parent
-KONFIG = MAPP / "bevakningar.toml"
+KONFIG = MAPP / "bevakningar.json"
 TILLSTAND = MAPP / "sedda.json"
 
 API = "https://www.blocket.se/recommerce/forsale/search/api/search/SEARCH_ID_BAP_COMMON"
@@ -45,21 +51,10 @@ class BevakningsFel(Exception):
 
 # ---------------------------------------------------------------- konfiguration
 
-def las_konfig() -> list[dict]:
-    with KONFIG.open("rb") as f:
-        data = tomllib.load(f)
-    bevakningar = data.get("bevakning", [])
-    if not bevakningar:
-        raise ValueError("bevakningar.toml innehåller ingen [[bevakning]].")
-    namn_sedda = set()
-    for b in bevakningar:
-        if not b.get("namn") or not b.get("url"):
-            raise ValueError(f"Varje bevakning måste ha 'namn' och 'url': {b}")
-        if b["namn"] in namn_sedda:
-            raise ValueError(f"Bevakningsnamnet '{b['namn']}' finns flera gånger.")
-        namn_sedda.add(b["namn"])
-        api_url(b["url"])  # validera URL:en direkt
-    return bevakningar
+def kategori_slug(kategori: str) -> str:
+    """'Bildäck' -> 'bildack'. Samma regel som i Apps Script-koden."""
+    text = kategori.casefold().translate(str.maketrans("åäöéèüæø", "aaoeeuao"))
+    return re.sub(r"[^a-z0-9]+", "-", text).strip("-")
 
 
 def api_url(sok_url: str) -> str:
@@ -77,7 +72,69 @@ def api_url(sok_url: str) -> str:
     return API + "?" + urllib.parse.urlencode(parametrar)
 
 
+def validera_bevakningar(data) -> list[dict]:
+    if not isinstance(data, dict) or not isinstance(data.get("bevakningar"), list):
+        raise ValueError("förväntade {\"bevakningar\": [...]}")
+    lista, namn_sedda = [], set()
+    for b in data["bevakningar"]:
+        if not isinstance(b, dict):
+            raise ValueError(f"ogiltig bevakning: {b!r}")
+        namn = str(b.get("namn") or "").strip()
+        kategori = str(b.get("kategori") or "").strip()
+        url = str(b.get("url") or "").strip()
+        if not namn or not url:
+            raise ValueError(f"varje bevakning måste ha namn och url: {b}")
+        if not kategori_slug(kategori):
+            raise ValueError(f"'{namn}' saknar giltig kategori")
+        if namn in namn_sedda:
+            raise ValueError(f"namnet '{namn}' finns flera gånger")
+        namn_sedda.add(namn)
+        api_url(url)
+        ny = {"namn": namn, "kategori": kategori, "url": url}
+        for falt in ("min_pris", "max_pris"):
+            varde = b.get(falt)
+            if varde is not None:
+                if isinstance(varde, bool) or not isinstance(varde, (int, float)):
+                    raise ValueError(f"'{namn}': {falt} måste vara ett tal")
+                ny[falt] = varde
+        for falt in ("uteslut", "kravord"):
+            ord_lista = b.get(falt) or []
+            if not isinstance(ord_lista, list) or not all(isinstance(o, str) for o in ord_lista):
+                raise ValueError(f"'{namn}': {falt} måste vara en lista med ord")
+            ord_lista = [o.strip() for o in ord_lista if o.strip()]
+            if ord_lista:
+                ny[falt] = ord_lista
+        lista.append(ny)
+    return lista
+
+
+def las_konfig(torr: bool) -> tuple[list[dict], str | None]:
+    """Returnerar (bevakningar, fel). Felet gäller indata från kalkylarket, då används sparad fil."""
+    fel = None
+    fran_arket = os.environ.get("BEVAKNINGAR_JSON", "").strip()
+    if fran_arket:
+        try:
+            lista = validera_bevakningar(json.loads(fran_arket))
+            if not torr:
+                skriv_json(KONFIG, {"bevakningar": lista})
+            return lista, None
+        except ValueError as e:  # json.JSONDecodeError är också ValueError
+            fel = f"Bevakningarna från kalkylarket var ogiltiga ({e}). Använder senast sparade."
+    with KONFIG.open(encoding="utf-8") as f:
+        return validera_bevakningar(json.load(f)), fel
+
+
 # ---------------------------------------------------------------- tillstånd
+
+def skriv_json(sokvag: Path, data: dict) -> None:
+    """Skriver bara om innehållet ändrats, så att git inte ser onödiga ändringar."""
+    text = json.dumps(data, ensure_ascii=False, indent=1, sort_keys=True) + "\n"
+    if sokvag.exists() and sokvag.read_text(encoding="utf-8") == text:
+        return
+    tmp = sokvag.with_suffix(".tmp")
+    tmp.write_text(text, encoding="utf-8")
+    tmp.replace(sokvag)
+
 
 def las_tillstand() -> dict:
     if not TILLSTAND.exists():
@@ -87,15 +144,6 @@ def las_tillstand() -> dict:
     data.setdefault("bevakningar", {})
     data.setdefault("fel", {})
     return data
-
-
-def spara_tillstand(tillstand: dict) -> None:
-    text = json.dumps(tillstand, ensure_ascii=False, indent=1, sort_keys=True) + "\n"
-    if TILLSTAND.exists() and TILLSTAND.read_text(encoding="utf-8") == text:
-        return
-    tmp = TILLSTAND.with_suffix(".tmp")
-    tmp.write_text(text, encoding="utf-8")
-    tmp.replace(TILLSTAND)
 
 
 # ---------------------------------------------------------------- Blocket
@@ -177,12 +225,23 @@ def matchar(annons: dict, b: dict) -> bool:
 
 # ---------------------------------------------------------------- ntfy
 
-def skicka_notis(titel: str, text: str, *, klick: str | None = None, bild: str | None = None,
-                 taggar: list[str] | None = None, prioritet: int = 3, torr: bool = False) -> None:
-    topic = os.environ.get("NTFY_TOPIC", "").strip()
+def amnesnamn(kategori: str | None) -> str:
+    prefix = os.environ.get("NTFY_TOPIC", "").strip()
+    if not prefix or not kategori:
+        return prefix
+    return f"{prefix}-{kategori_slug(kategori)}"
+
+
+def skicka_notis(titel: str, text: str, *, kategori: str | None = None, klick: str | None = None,
+                 bild: str | None = None, taggar: list[str] | None = None, prioritet: int = 3,
+                 torr: bool = False) -> None:
+    """Skickar till kategorins ämne, eller till systemämnet om kategori saknas."""
+    topic = amnesnamn(kategori)
     if torr or not topic:
         orsak = "torrkörning" if torr else "NTFY_TOPIC saknas"
-        print(f"  [notis, ej skickad: {orsak}] {titel} | {text}" + (f" | {klick}" if klick else ""))
+        mal = f"-{kategori_slug(kategori)}" if kategori else "(system)"
+        print(f"  [notis till {topic or mal}, ej skickad: {orsak}] {titel} | {text}"
+              + (f" | {klick}" if klick else ""))
         return
     meddelande = {"topic": topic, "title": titel, "message": text, "priority": prioritet}
     if klick:
@@ -205,20 +264,21 @@ def pris_text(pris) -> str:
     return "pris saknas" if pris is None else f"{pris:,.0f} kr".replace(",", " ")
 
 
-def notifiera_nya(namn: str, nya: list[dict], torr: bool) -> None:
+def notifiera_nya(b: dict, nya: list[dict], torr: bool) -> None:
+    namn, kategori = b["namn"], b["kategori"]
     if len(nya) <= MAX_ENSKILDA_NOTISER:
         for a in nya:
             skicka_notis(
                 f"{namn}: {a['rubrik']}",
                 f"{pris_text(a['pris'])} · {a['plats']}",
-                klick=a["url"], bild=a["bild"], taggar=["blue_car"], torr=torr,
+                kategori=kategori, klick=a["url"], bild=a["bild"], taggar=["mag"], torr=torr,
             )
     else:
         rader = [f"• {a['rubrik']} ({pris_text(a['pris'])}, {a['plats']})" for a in nya[:15]]
         if len(nya) > 15:
             rader.append(f"… och {len(nya) - 15} till")
         skicka_notis(f"{namn}: {len(nya)} nya annonser", "\n".join(rader),
-                     klick=nya[0]["url"], taggar=["blue_car"], torr=torr)
+                     kategori=kategori, klick=nya[0]["url"], taggar=["mag"], torr=torr)
 
 
 # ---------------------------------------------------------------- huvudflöde
@@ -235,8 +295,9 @@ def kor_bevakning(b: dict, tillstand: dict, torr: bool) -> None:
         print(f"{namn}: ny bevakning, {len(annonser)} befintliga annonser registrerade.")
         skicka_notis(f"Bevakning startad: {namn}",
                      f"{len(annonser)} befintliga annonser registrerade. "
-                     "Du får notis när nya dyker upp.",
-                     klick=b["url"], taggar=["white_check_mark"], prioritet=2, torr=torr)
+                     f"Nya annonser kommer i kategorin {b['kategori']}.",
+                     kategori=b["kategori"], klick=b["url"], taggar=["white_check_mark"],
+                     prioritet=2, torr=torr)
         return
 
     sedda = post["sedda"]
@@ -248,7 +309,7 @@ def kor_bevakning(b: dict, tillstand: dict, torr: bool) -> None:
     for a in traffar:
         print(f"  + {a['rubrik']} | {pris_text(a['pris'])} | {a['plats']} | {a['url']}")
     if traffar:
-        notifiera_nya(namn, traffar, torr)
+        notifiera_nya(b, traffar, torr)
 
 
 def rensa_gamla(tillstand: dict, aktiva_namn: set[str]) -> None:
@@ -264,14 +325,14 @@ def rensa_gamla(tillstand: dict, aktiva_namn: set[str]) -> None:
 
 
 def hantera_felstatus(tillstand: dict, nyckel: str, fel: str | None, torr: bool) -> None:
-    """Felnotis när något går sönder och när det fungerar igen, inte vid varje körning."""
+    """Felnotis till systemämnet när något går sönder och när det fungerar igen."""
     tidigare = tillstand["fel"].get(nyckel)
-    etikett = "konfigurationen" if nyckel == "_konfig" else nyckel
+    etikett = "bevakningslistan" if nyckel == "_konfig" else nyckel
     if fel and fel != tidigare:
         skicka_notis(f"Bevakningsfel: {etikett}", fel, taggar=["warning"], prioritet=4, torr=torr)
         tillstand["fel"][nyckel] = fel
     elif not fel and tidigare:
-        skicka_notis(f"Fungerar igen: {etikett}", "Bevakningen hämtar annonser som vanligt.",
+        skicka_notis(f"Fungerar igen: {etikett}", "Bevakningen fungerar som vanligt.",
                      taggar=["white_check_mark"], prioritet=2, torr=torr)
         del tillstand["fel"][nyckel]
 
@@ -281,27 +342,32 @@ def main() -> int:
         strom.reconfigure(encoding="utf-8")
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("--torr", action="store_true", help="hämta och visa, men skicka och spara inget")
-    p.add_argument("--test-notis", action="store_true", help="skicka en testnotis och avsluta")
+    p.add_argument("--test-notis", nargs="?", const="", metavar="KATEGORI",
+                   help="skicka en testnotis (till kategorin om den anges) och avsluta")
     arg = p.parse_args()
 
-    if arg.test_notis:
+    if arg.test_notis is not None:
         if not os.environ.get("NTFY_TOPIC"):
             print("Sätt miljövariabeln NTFY_TOPIC först.", file=sys.stderr)
             return 1
-        skicka_notis("Test från Blocket-bevakningen", "Notiserna fungerar.", taggar=["tada"])
-        print("Testnotis skickad.")
+        kategori = arg.test_notis or None
+        skicka_notis("Test från Blocket-bevakningen", "Notiserna fungerar.",
+                     kategori=kategori, taggar=["tada"])
+        print(f"Testnotis skickad till {amnesnamn(kategori)}.")
         return 0
 
     tillstand = las_tillstand()
     try:
-        bevakningar = las_konfig()
+        bevakningar, konfig_fel = las_konfig(arg.torr)
     except Exception as e:
-        print(f"Fel i konfigurationen: {e}", file=sys.stderr)
-        hantera_felstatus(tillstand, "_konfig", f"bevakningar.toml: {e}", arg.torr)
+        print(f"Fel i bevakningslistan: {e}", file=sys.stderr)
+        hantera_felstatus(tillstand, "_konfig", f"{KONFIG.name}: {e}", arg.torr)
         if not arg.torr:
-            spara_tillstand(tillstand)
+            skriv_json(TILLSTAND, tillstand)
         return 0
-    hantera_felstatus(tillstand, "_konfig", None, arg.torr)
+    if konfig_fel:
+        print(konfig_fel, file=sys.stderr)
+    hantera_felstatus(tillstand, "_konfig", konfig_fel, arg.torr)
 
     for i, b in enumerate(bevakningar):
         if i:
@@ -319,7 +385,7 @@ def main() -> int:
 
     rensa_gamla(tillstand, {b["namn"] for b in bevakningar})
     if not arg.torr:
-        spara_tillstand(tillstand)
+        skriv_json(TILLSTAND, tillstand)
     return 0
 
 

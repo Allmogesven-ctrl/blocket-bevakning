@@ -5,62 +5,53 @@ när en ny annons dyker upp. Körs med GitHub Actions, som startas var 5:e minut
 Google Apps Script. GitHubs eget schema finns kvar som reserv en gång i timmen.
 
 ## Så fungerar det
-- Varje bevakning i `bevakningar.toml` är en sök-URL från blocket.se.
-- Skriptet hämtar sökningen från Blockets JSON-API, sorterat på senaste först, med ett anrop per bevakning.
+- Bevakningarna sköts i ett **Google-kalkylark**: en rad per bevakning, med kategori, namn, sök-URL och filter.
+  Nya bevakningar läggs till direkt i arket eller via ett formulär (även i mobilen).
+- Ett Apps Script i arket läser raderna var 5:e minut och startar GitHub-workflowen med dem.
+  Workflowen sparar listan i `bevakningar.json`, som reservschemat (en gång i timmen) använder.
+- Skriptet hämtar varje sökning från Blockets JSON-API, sorterat på senaste först, med ett anrop per bevakning.
 - Annonser vars id inte setts förut ger notis. Sedda id:n sparas i `sedda.json`.
+- Varje kategori har ett eget ntfy-ämne: `<NTFY_TOPIC>-<kategori>`, till exempel `…-bildack`.
+  Fel och systemmeddelanden går till `<NTFY_TOPIC>`.
 - Första gången en bevakning körs registreras befintliga annonser utan notis. Du får i stället
-  en notis "Bevakning startad".
-- Om Blocket svarar med fel eller svaret inte går att tolka får du en felnotis. Felnotisen
-  kommer en gång när felet uppstår och en gång när det fungerar igen.
-- Fler än 5 nya annonser i samma körning blir en samlingsnotis.
+  "Bevakning startad" i kategorins ämne.
+- Felnotiser kommer en gång när felet uppstår och en gång när det fungerar igen.
+  Rader med fel i arket markeras i kolumnen Status och hoppas över.
 
 ## Installation
 
 ### 1. ntfy på mobilen
-1. Installera appen **ntfy** (Android/iOS).
-2. Välj ett långt slumpmässigt ämnesnamn, till exempel `blocket-k3h9x2p7q8wz`.
-   På ntfy.sh kan alla som känner till namnet läsa notiserna, så gör det svårt att gissa.
-3. Prenumerera på ämnet i appen.
+Installera appen **ntfy**. Prenumerera på systemämnet `<NTFY_TOPIC>` och på ett ämne per kategori.
+Fliken *Kategorier* i arket visar exakt vilka namn du ska prenumerera på.
+På ntfy.sh kan alla som känner till ett ämnesnamn läsa det, så välj ett prefix som är svårt att gissa.
 
-### 2. Testa lokalt (Python 3.11+)
+### 2. GitHub
+1. Publikt repo (gratis Actions-minuter). Secret `NTFY_TOPIC` = prefixet.
+2. Skapa en fine-grained token på https://github.com/settings/personal-access-tokens/new:
+   bara det här repot, behörighet **Actions: Read and write**. Välj en utgångstid.
+
+### 3. Kalkylarket
+1. Skapa ett tomt Google-kalkylark (https://sheets.new).
+2. **Tillägg → Apps Script**. Ersätt innehållet i `Kod.gs` med `apps_script/Kod.gs` och spara.
+3. **Projektinställningar → Skriptegenskaper**: `GITHUB_TOKEN` och `NTFY_TOPIC`.
+4. Kör funktionen `installera` och godkänn behörigheterna. Flikarna, rullgardinslistan och
+   5-minutersutlösaren skapas. Ladda om arket, så dyker menyn **Blocket** upp.
+5. Mobilformulär: **Driftsätt → Ny driftsättning → Webbapp**, kör som *Jag*, åtkomst *Endast jag*.
+   Öppna länken i mobilen och lägg den på hemskärmen. Efter kodändringar: **Driftsätt → Hantera
+   driftsättningar → Redigera → Ny version**.
+
+### Testa lokalt (Python 3.11+)
 ```sh
-python blocket_bevakning.py --torr          # hämtar och visar, skickar och sparar inget
-NTFY_TOPIC=ditt-ämne python blocket_bevakning.py --test-notis
+python blocket_bevakning.py --torr                     # hämtar och visar, skickar och sparar inget
+NTFY_TOPIC=prefix python blocket_bevakning.py --test-notis Bildäck
 ```
-I PowerShell: `$env:NTFY_TOPIC="ditt-ämne"; python blocket_bevakning.py --test-notis`
-
-### 3. GitHub
-1. Skapa ett **publikt** repo och pusha filerna. I publika repon är Actions-minuterna gratis.
-2. **Settings → Secrets and variables → Actions → New repository secret**:
-   namn `NTFY_TOPIC`, värde = ditt ämnesnamn.
-3. **Actions → Blocket-bevakning → Run workflow** för att köra direkt och kontrollera att det fungerar.
-
-### 4. Start var 5:e minut med Google Apps Script
-GitHubs schemalagda körningar hoppas ofta över, ibland i flera timmar. Körningar som startas via
-API:t går däremot i gång direkt.
-1. Skapa en fine-grained token på https://github.com/settings/personal-access-tokens/new:
-   bara repot `blocket-bevakning`, behörighet **Actions: Read and write**. Välj en utgångstid.
-2. Skapa ett projekt på https://script.google.com och klistra in `apps_script/starta_bevakning.gs`.
-3. Lägg till skriptegenskaperna `GITHUB_TOKEN` och `NTFY_TOPIC` under Projektinställningar.
-4. Kör funktionen `installera` en gång och godkänn behörigheterna.
-
-Om starten misslyckas tre gånger i rad, till exempel för att tokenen gått ut, kommer en felnotis i ntfy.
-
-## Lägga till en bevakning
-1. Filtrera fram sökningen på blocket.se och kopiera URL:en.
-2. Lägg till ett block i `bevakningar.toml`:
-   ```toml
-   [[bevakning]]
-   namn = "Sommardäck 17 tum"
-   url = "https://www.blocket.se/recommerce/forsale/search?q=sommard%C3%A4ck&sub_category=1.90.82"
-   max_pris = 3000
-   uteslut = ["slitna"]
-   ```
-3. Committa och pusha.
 
 ## Bra att veta
-- Allt i repot är publikt, även sökningarna och `sedda.json`. Bara ntfy-ämnet är hemligt.
-- GitHub-tokenen i Apps Script har en utgångstid. Förnya den i tid och byt värdet i skriptegenskaperna.
+- Allt i repot är publikt, även sökningarna (`bevakningar.json`) och `sedda.json`. Ämnesnamnen är hemliga.
+- Kalkylarket är källan. Ändringar direkt i `bevakningar.json` skrivs över vid nästa körning.
+- Byter du namn på en bevakning räknas den som ny. Befintliga annonser registreras då om utan notis.
+- Avbockad "Aktiv" pausar en bevakning. När den aktiveras igen registreras befintliga annonser om.
 - En gammal annons som förnyas och som skriptet inte sett tidigare ger en notis som om den
   vore ny. Blocket visar bara "senast ändrad", inte när annonsen först lades upp.
-- Bara Torget-sökningar (`/recommerce/forsale/search`) stöds, inte bilar eller bostäder.
+- Ordfiltren gäller bara rubriken. Bara Torget-sökningar (`/recommerce/forsale/search`) stöds.
+- GitHub-tokenen har en utgångstid. Förnya den i tid och byt värdet i skriptegenskaperna.

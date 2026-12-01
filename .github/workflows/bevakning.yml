@@ -3,10 +3,15 @@ name: Blocket-bevakning
 on:
   schedule:
     - cron: "17 * * * *"    # reserv en gång i timmen; GitHubs schema är opålitligt
-  workflow_dispatch:         # startas var 5:e minut av Google Apps Script (apps_script/), eller manuellt
+  workflow_dispatch:         # startas var 5:e minut av Google Apps Script i kalkylarket, eller manuellt
+    inputs:
+      bevakningar:
+        description: "Bevakningar som JSON (skickas av Apps Script). Tomt = använd bevakningar.json."
+        required: false
+        default: ""
 
 permissions:
-  contents: write            # behövs för att committa sedda.json
+  contents: write            # behövs för att committa sedda.json och bevakningar.json
 
 concurrency:
   group: blocket-bevakning
@@ -22,11 +27,12 @@ jobs:
       - name: Kör bevakningen
         env:
           NTFY_TOPIC: ${{ secrets.NTFY_TOPIC }}
+          BEVAKNINGAR_JSON: ${{ inputs.bevakningar }}
         run: python3 blocket_bevakning.py
 
-      - name: Spara sedda annonser
+      - name: Spara sedda annonser och bevakningar
         run: |
-          git add sedda.json
+          git add sedda.json bevakningar.json
           if git diff --cached --quiet; then
             echo "Inget att spara."
             exit 0
