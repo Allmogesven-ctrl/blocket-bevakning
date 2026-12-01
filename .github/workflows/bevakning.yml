@@ -2,8 +2,8 @@ name: Blocket-bevakning
 
 on:
   schedule:
-    - cron: "*/5 * * * *"   # GitHub kan försena schemalagda körningar flera minuter
-  workflow_dispatch:         # gör att du kan köra den manuellt under fliken Actions
+    - cron: "17 * * * *"    # reserv en gång i timmen; GitHubs schema är opålitligt
+  workflow_dispatch:         # startas var 5:e minut av Google Apps Script (apps_script/), eller manuellt
 
 permissions:
   contents: write            # behövs för att committa sedda.json
