@@ -94,5 +94,7 @@
    }
   }
  },
- "fel": {}
+ "fel": {
+  "Vinterdäck": "Blocket svarade HTTP 403 Forbidden."
+ }
 }
