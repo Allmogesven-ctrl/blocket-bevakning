@@ -249,8 +249,9 @@ def skicka_notis(titel: str, text: str, *, kategori: str | None = None, klick: s
     meddelande = {"topic": topic, "title": titel, "message": text, "priority": prioritet}
     if klick:
         meddelande["click"] = klick
-    if bild:
+    if bild and bild_finns(bild):
         meddelande["attach"] = bild
+        meddelande["filename"] = "bild.jpg"
     if taggar:
         meddelande["tags"] = taggar
     req = urllib.request.Request(
@@ -263,6 +264,18 @@ def skicka_notis(titel: str, text: str, *, kategori: str | None = None, klick: s
         svar.read()
 
 
+def bild_finns(url: str) -> bool:
+    """Kontrollerar att bilden går att hämta innan den bifogas, så att notisen
+    hellre saknar bild än visar en misslyckad nedladdning."""
+    req = urllib.request.Request(url, headers={"User-Agent": USER_AGENT}, method="HEAD")
+    try:
+        with urllib.request.urlopen(req, timeout=10) as svar:
+            return svar.headers.get("Content-Type", "").startswith("image/")
+    except Exception as e:
+        print(f"  Bilden gick inte att hämta, skickas utan bild: {url} ({e})", file=sys.stderr)
+        return False
+
+
 def pris_text(pris) -> str:
     return "pris saknas" if pris is None else f"{pris:,.0f} kr".replace(",", " ")
 
@@ -270,7 +283,9 @@ def pris_text(pris) -> str:
 def notifiera_nya(b: dict, nya: list[dict], torr: bool) -> None:
     namn, kategori = b["namn"], b["kategori"]
     if len(nya) <= MAX_ENSKILDA_NOTISER:
-        for a in nya:
+        for i, a in enumerate(nya):
+            if i:
+                time.sleep(2)  # så att telefonen inte laddar ner flera bilder samtidigt
             skicka_notis(
                 f"{namn}: {a['rubrik']}",
                 f"{pris_text(a['pris'])} · {a['plats']}",

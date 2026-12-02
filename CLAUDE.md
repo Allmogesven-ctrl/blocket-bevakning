@@ -46,6 +46,9 @@ Upptäcka nya annonser som matchar mina kriterier och få en notis till mobilen 
   fungerade alltid). Därför: ett nytt försök vid 403/429, och felnotis först efter 3 misslyckade körningar
   i rad (`FEL_I_RAD_FORE_NOTIS`). Fel i bevakningslistan notifieras direkt. "Fungerar igen" skickas bara
   om en felnotis har skickats.
+- Bilder (2026-12-02): telefonen hämtar bilden själv från images.blocketcdn.se. Ibland misslyckas det
+  ("Nedladdning misslyckad") fast bilden fungerar. Skriptet kontrollerar bilden med HEAD innan den bifogas,
+  sätter filnamnet `bild.jpg` och väntar 2 s mellan notiser i samma körning.
 - Fler än 5 nya annonser i samma körning blir en samlingsnotis.
 - Alla nya id:n markeras som sedda, även de som skriptets filter sorterar bort.
 - Sedda id:n rensas efter 365 dagar.
