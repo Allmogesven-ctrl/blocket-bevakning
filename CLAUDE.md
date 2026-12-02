@@ -42,6 +42,10 @@ Upptäcka nya annonser som matchar mina kriterier och få en notis till mobilen 
 - Första körningen av en bevakning registrerar befintliga annonser utan notis och skickar "Bevakning startad".
 - Felnotis vid ändrat läge (nytt fel eller fungerar igen), inte vid varje körning. Skriptet
   avslutar med kod 0 även vid bevakningsfel, så att GitHub inte skickar felmejl var 5:e minut.
+- Blocket svarar ibland HTTP 403 från enstaka GitHub-runners (4 av 80 körningar 2026-12-02, nästa körning
+  fungerade alltid). Därför: ett nytt försök vid 403/429, och felnotis först efter 3 misslyckade körningar
+  i rad (`FEL_I_RAD_FORE_NOTIS`). Fel i bevakningslistan notifieras direkt. "Fungerar igen" skickas bara
+  om en felnotis har skickats.
 - Fler än 5 nya annonser i samma körning blir en samlingsnotis.
 - Alla nya id:n markeras som sedda, även de som skriptets filter sorterar bort.
 - Sedda id:n rensas efter 365 dagar.

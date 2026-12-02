@@ -43,6 +43,7 @@ NTFY_SERVER = os.environ.get("NTFY_SERVER", "https://ntfy.sh")
 GLOM_EFTER_DAGAR = 365   # sedda id:n rensas efter så här lång tid
 MAX_ENSKILDA_NOTISER = 5  # fler nya annonser än så blir en samlingsnotis
 PAUS_MELLAN_ANROP = 2.0   # sekunder mellan anrop till Blocket
+FEL_I_RAD_FORE_NOTIS = 3  # enstaka fel (t.ex. tillfälliga 403) ger ingen notis
 
 
 class BevakningsFel(Exception):
@@ -149,7 +150,7 @@ def las_tillstand() -> dict:
 # ---------------------------------------------------------------- Blocket
 
 def hamta(url: str) -> dict:
-    """Hämtar JSON från Blocket. Ett nytt försök vid nätverksfel eller 5xx."""
+    """Hämtar JSON från Blocket. Ett nytt försök vid nätverksfel, 403, 429 eller 5xx."""
     req = urllib.request.Request(url, headers={
         "User-Agent": USER_AGENT,
         "Accept": "application/json",
@@ -171,7 +172,9 @@ def hamta(url: str) -> dict:
                 raise BevakningsFel(f"Svaret från Blocket var inte giltig JSON ({e}).") from e
         except urllib.error.HTTPError as e:
             senaste_fel = BevakningsFel(f"Blocket svarade HTTP {e.code} {e.reason}.")
-            if e.code < 500:
+            print(f"  HTTP {e.code} från Blocket (försök {forsok + 1}): "
+                  f"{e.read()[:200]!r}", file=sys.stderr)
+            if e.code < 500 and e.code not in (403, 429):
                 break
         except (urllib.error.URLError, TimeoutError, ConnectionError) as e:
             senaste_fel = BevakningsFel(f"Kunde inte nå Blocket: {getattr(e, 'reason', e)}.")
@@ -325,15 +328,25 @@ def rensa_gamla(tillstand: dict, aktiva_namn: set[str]) -> None:
 
 
 def hantera_felstatus(tillstand: dict, nyckel: str, fel: str | None, torr: bool) -> None:
-    """Felnotis till systemämnet när något går sönder och när det fungerar igen."""
-    tidigare = tillstand["fel"].get(nyckel)
+    """Felnotis till systemämnet när något har varit trasigt flera körningar i rad,
+    och när det fungerar igen. Fel i bevakningslistan notifieras direkt."""
+    post = tillstand["fel"].get(nyckel)
+    if isinstance(post, str):  # äldre format: felet var redan notifierat
+        post = {"meddelande": post, "i_rad": FEL_I_RAD_FORE_NOTIS, "notifierat": True}
     etikett = "bevakningslistan" if nyckel == "_konfig" else nyckel
-    if fel and fel != tidigare:
-        skicka_notis(f"Bevakningsfel: {etikett}", fel, taggar=["warning"], prioritet=4, torr=torr)
-        tillstand["fel"][nyckel] = fel
-    elif not fel and tidigare:
-        skicka_notis(f"Fungerar igen: {etikett}", "Bevakningen fungerar som vanligt.",
-                     taggar=["white_check_mark"], prioritet=2, torr=torr)
+    grans = 1 if nyckel == "_konfig" else FEL_I_RAD_FORE_NOTIS
+    if fel:
+        post = post or {"meddelande": fel, "i_rad": 0, "notifierat": False}
+        post["i_rad"] += 1
+        if post["i_rad"] >= grans and (not post["notifierat"] or fel != post["meddelande"]):
+            skicka_notis(f"Bevakningsfel: {etikett}", fel, taggar=["warning"], prioritet=4, torr=torr)
+            post["notifierat"] = True
+        post["meddelande"] = fel
+        tillstand["fel"][nyckel] = post
+    elif post:
+        if post["notifierat"]:
+            skicka_notis(f"Fungerar igen: {etikett}", "Bevakningen fungerar som vanligt.",
+                         taggar=["white_check_mark"], prioritet=2, torr=torr)
         del tillstand["fel"][nyckel]
 
 
