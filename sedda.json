@@ -280,6 +280,7 @@
     "28768979": "2026-12-05",
     "28769013": "2026-12-05",
     "28769327": "2026-12-05",
+    "28769435": "2026-12-05",
     "28769530": "2026-12-05"
    }
   },
@@ -743,16 +744,5 @@
    }
   }
  },
- "fel": {
-  "Bevakning loppis": {
-   "i_rad": 1,
-   "meddelande": "Oväntat fel: URLError: <urlopen error [Errno 101] Network is unreachable>",
-   "notifierat": false
-  },
-  "Vinterdäck": {
-   "i_rad": 1,
-   "meddelande": "Oväntat fel: URLError: <urlopen error [Errno 101] Network is unreachable>",
-   "notifierat": false
-  }
- }
+ "fel": {}
 }
