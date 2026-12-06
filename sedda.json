@@ -1368,20 +1368,10 @@
     "28814652": "2026-12-06",
     "28814858": "2026-12-06",
     "28815537": "2026-12-06",
-    "28815574": "2026-12-06"
+    "28815574": "2026-12-06",
+    "28815797": "2026-12-06"
    }
   }
  },
- "fel": {
-  "Bevakning loppis": {
-   "i_rad": 1,
-   "meddelande": "Blocket svarade HTTP 403 Forbidden.",
-   "notifierat": false
-  },
-  "Vinterdäck": {
-   "i_rad": 1,
-   "meddelande": "Blocket svarade HTTP 403 Forbidden.",
-   "notifierat": false
-  }
- }
+ "fel": {}
 }
