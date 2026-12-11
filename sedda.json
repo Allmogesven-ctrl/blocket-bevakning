@@ -2529,12 +2529,12 @@
  },
  "fel": {
   "Bevakning loppis": {
-   "i_rad": 3,
+   "i_rad": 4,
    "meddelande": "Blocket svarade HTTP 403 Forbidden.",
    "notifierat": true
   },
   "Vinterdäck": {
-   "i_rad": 3,
+   "i_rad": 4,
    "meddelande": "Blocket svarade HTTP 403 Forbidden.",
    "notifierat": true
   }
