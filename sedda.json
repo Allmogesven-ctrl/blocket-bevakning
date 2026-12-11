@@ -1380,7 +1380,8 @@
     "28922283": "2026-12-11",
     "28922457": "2026-12-11",
     "28922660": "2026-12-11",
-    "28922710": "2026-12-11"
+    "28922710": "2026-12-11",
+    "28922734": "2026-12-11"
    }
   },
   "Vinterdäck": {
@@ -2520,13 +2521,8 @@
  },
  "fel": {
   "Bevakning loppis": {
-   "i_rad": 1,
-   "meddelande": "Blocket svarade HTTP 403 Forbidden.",
-   "notifierat": false
-  },
-  "Vinterdäck": {
-   "i_rad": 1,
-   "meddelande": "Blocket svarade HTTP 403 Forbidden.",
+   "i_rad": 2,
+   "meddelande": "Oväntat fel: HTTPError: HTTP Error 429: Too Many Requests",
    "notifierat": false
   }
  }
