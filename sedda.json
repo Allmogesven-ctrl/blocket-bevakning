@@ -1651,7 +1651,8 @@
     "28956911": "2026-12-13",
     "28957050": "2026-12-13",
     "28957504": "2026-12-13",
-    "28957556": "2026-12-13"
+    "28957556": "2026-12-13",
+    "28957664": "2026-12-13"
    }
   },
   "Vinterdäck": {
@@ -2909,16 +2910,5 @@
    }
   }
  },
- "fel": {
-  "Bevakning loppis": {
-   "i_rad": 1,
-   "meddelande": "Blocket svarade HTTP 403 Forbidden.",
-   "notifierat": false
-  },
-  "Vinterdäck": {
-   "i_rad": 1,
-   "meddelande": "Blocket svarade HTTP 403 Forbidden.",
-   "notifierat": false
-  }
- }
+ "fel": {}
 }
