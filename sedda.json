@@ -3187,5 +3187,11 @@
    }
   }
  },
- "fel": {}
+ "fel": {
+  "Vinterdäck": {
+   "i_rad": 1,
+   "meddelande": "Blocket svarade HTTP 403 Forbidden.",
+   "notifierat": false
+  }
+ }
 }
