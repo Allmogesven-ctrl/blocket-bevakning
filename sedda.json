@@ -2267,6 +2267,7 @@
     "29051544": "2026-12-17",
     "29051551": "2026-12-17",
     "29051720": "2026-12-17",
+    "29051835": "2026-12-17",
     "29051850": "2026-12-17"
    }
   },
@@ -3787,5 +3788,11 @@
    }
   }
  },
- "fel": {}
+ "fel": {
+  "Bevakning loppis": {
+   "i_rad": 1,
+   "meddelande": "Oväntat fel: HTTPError: HTTP Error 429: Too Many Requests",
+   "notifierat": false
+  }
+ }
 }
