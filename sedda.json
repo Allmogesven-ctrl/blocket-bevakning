@@ -3756,11 +3756,5 @@
    }
   }
  },
- "fel": {
-  "Vinterdäck": {
-   "i_rad": 1,
-   "meddelande": "Oväntat fel: HTTPError: HTTP Error 429: Too Many Requests",
-   "notifierat": false
-  }
- }
+ "fel": {}
 }
