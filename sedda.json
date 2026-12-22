@@ -2850,7 +2850,8 @@
     "29151932": "2026-12-22",
     "29153085": "2026-12-22",
     "29153527": "2026-12-22",
-    "29153835": "2026-12-22"
+    "29153835": "2026-12-22",
+    "29154020": "2026-12-22"
    }
   },
   "Vinterdäck": {
@@ -4672,9 +4673,21 @@
     "29153300": "2026-12-22",
     "29153313": "2026-12-22",
     "29153501": "2026-12-22",
+    "29153833": "2026-12-22",
     "65840": "2026-12-16"
    }
   }
  },
- "fel": {}
+ "fel": {
+  "Bevakning loppis": {
+   "i_rad": 1,
+   "meddelande": "Oväntat fel: HTTPError: HTTP Error 429: Too Many Requests",
+   "notifierat": false
+  },
+  "Vinterdäck": {
+   "i_rad": 1,
+   "meddelande": "Oväntat fel: HTTPError: HTTP Error 429: Too Many Requests",
+   "notifierat": false
+  }
+ }
 }
